@@ -1,65 +1,154 @@
-import Image from "next/image";
+'use client';
+
+import { useState, useMemo, useEffect } from 'react';
+import { Schedule, Day, Instrument, SortBy } from '../types/schedule';
+import { ScheduleForm } from '../components/ScheduleForm';
+import { ScheduleTable } from '../components/ScheduleTable';
+import { FilterControls } from '../components/FilterControls';
+import { Button } from '../components/ui/Button';
+import { Plus } from 'lucide-react';
+import { 
+  sortSchedules, 
+  filterSchedulesByDay, 
+  filterSchedulesByInstrument, 
+  generateId 
+} from '../utils/helpers';
 
 export default function Home() {
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [selectedDay, setSelectedDay] = useState<Day | 'Semua'>('Semua');
+  const [selectedInstrument, setSelectedInstrument] = useState<Instrument | 'Semua'>('Semua');
+  const [sortBy, setSortBy] = useState<SortBy>('day');
+  const [editingSchedule, setEditingSchedule] = useState<Schedule | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem('tms-schedules');
+    if (saved) {
+      try {
+        setSchedules(JSON.parse(saved));
+      } catch (e) {
+        console.error('Failed to load schedules:', e);
+      }
+    } else {
+      const sampleSchedules: Schedule[] = [
+        { id: generateId(), day: 'Senin', startTime: '08:00', endTime: '09:00', instrument: 'Piano', studentName: 'John Doe' },
+        { id: generateId(), day: 'Senin', startTime: '10:00', endTime: '11:00', instrument: 'Gitar', studentName: 'Jane Smith' },
+        { id: generateId(), day: 'Rabu', startTime: '09:00', endTime: '10:00', instrument: 'Biola', studentName: 'Grup A' },
+        { id: generateId(), day: 'Jumat', startTime: '15:00', endTime: '16:00', instrument: 'Drum', studentName: 'Michael Johnson' },
+      ];
+      setSchedules(sampleSchedules);
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('tms-schedules', JSON.stringify(schedules));
+  }, [schedules]);
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isModalOpen]);
+
+  const handleAddSchedule = (scheduleData: Omit<Schedule, 'id'>) => {
+    const newSchedule: Schedule = { ...scheduleData, id: generateId() };
+    setSchedules((prev) => [...prev, newSchedule]);
+    setIsModalOpen(false);
+    setEditingSchedule(null);
+  };
+
+  const handleUpdateSchedule = (scheduleData: Omit<Schedule, 'id'>) => {
+    if (!editingSchedule) return;
+    setSchedules((prev) => prev.map((s) => (s.id === editingSchedule.id ? { ...scheduleData, id: editingSchedule.id } : s)));
+    setEditingSchedule(null);
+    setIsModalOpen(false);
+  };
+
+  const handleDeleteSchedule = (id: string) => {
+    setSchedules((prev) => prev.filter((s) => s.id !== id));
+    if (editingSchedule?.id === id) setEditingSchedule(null);
+  };
+
+  const handleEditSchedule = (schedule: Schedule) => {
+    setEditingSchedule(schedule);
+    setIsModalOpen(true);
+  };
+
+  const filteredAndSortedSchedules = useMemo(() => {
+    let result = schedules;
+    result = filterSchedulesByDay(result, selectedDay);
+    result = filterSchedulesByInstrument(result, selectedInstrument);
+    result = sortSchedules(result, sortBy);
+    return result;
+  }, [schedules, selectedDay, selectedInstrument, sortBy]);
+
+  const openCreateModal = () => {
+    setEditingSchedule(null);
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setEditingSchedule(null);
+  };
+
+  const isEditingMode = !!editingSchedule;
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="space-y-12 md:space-y-16">
+
+      <FilterControls
+        selectedDay={selectedDay}
+        selectedInstrument={selectedInstrument}
+        sortBy={sortBy}
+        onDayChange={setSelectedDay}
+        onInstrumentChange={setSelectedInstrument}
+        onSortChange={setSortBy}
+      />
+
+      <ScheduleTable
+        schedules={filteredAndSortedSchedules}
+        onEdit={handleEditSchedule}
+        onDelete={handleDeleteSchedule}
+      />
+
+      <button
+        type="button"
+        onClick={openCreateModal}
+        aria-label="Tambah jadwal baru"
+        className="fixed bottom-28 md:bottom-32 right-6 md:right-8 h-14 w-14 md:h-16 md:w-16 rounded-full bg-linear-to-r from-blue-500 via-purple-600 to-pink-600 text-white shadow-2xl hover:scale-105 active:scale-95 transition-transform focus:outline-none focus:ring-4 focus:ring-blue-300 dark:focus:ring-purple-700 z-40 print:hidden flex items-center justify-center"
+      >
+        <Plus className="w-6 h-6 md:w-8 md:h-8" />
+      </button>
+
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
+          <div className="relative w-full max-w-4xl">
+            <button
+              type="button"
+              onClick={closeModal}
+              className="absolute right-4 top-4 rounded-full bg-white text-gray-900 hover:bg-gray-100 border border-gray-200 px-3.5 py-2 text-lg font-extrabold shadow-xl focus:outline-none focus:ring-2 focus:ring-blue-400"
+              aria-label="Tutup"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+              ✕
+            </button>
+            <ScheduleForm
+              onSubmit={isEditingMode ? handleUpdateSchedule : handleAddSchedule}
+              onCancel={closeModal}
+              initialData={editingSchedule || undefined}
+              isEditing={isEditingMode}
+              noSpacing
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          </div>
         </div>
-      </main>
+      )}
     </div>
   );
 }
